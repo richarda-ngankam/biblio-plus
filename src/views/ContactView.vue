@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue'
-import { supabase } from '@/utils/supabase'
+import { saveContactMessage } from '@/services/dataService'
 
 const name = ref('')
 const email = ref('')
@@ -17,28 +17,13 @@ async function submitContactForm() {
   error.value = ''
 
   try {
-    if (!supabase) {
-      throw new Error('Le service de contact n’est pas configuré. Veuillez réessayer plus tard.')
-    }
-
-    const { error: sendError } = await supabase.functions.invoke('contact', {
-      body: {
-        name: name.value.trim(),
-        email: email.value.trim(),
-        subject: subject.value,
-        message: message.value.trim(),
-        website: website.value,
-      },
+    if (website.value.trim()) return
+    await saveContactMessage({
+      name: name.value.trim(),
+      email: email.value.trim(),
+      subject: subject.value,
+      message: message.value.trim(),
     })
-
-    if (sendError) {
-      if (sendError.context instanceof Response) {
-        const details = await sendError.context.clone().json()
-        if (typeof details.error === 'string') throw new Error(details.error)
-      }
-      throw sendError
-    }
-
     success.value = 'Votre message a bien été envoyé. Nous vous répondrons dès que possible.'
     name.value = ''
     email.value = ''
@@ -46,9 +31,7 @@ async function submitContactForm() {
     message.value = ''
     website.value = ''
   } catch (reason) {
-    error.value = reason instanceof Error
-      ? reason.message
-      : 'L’envoi du message a échoué. Vérifiez votre connexion ou réessayez plus tard.'
+    error.value = reason instanceof Error ? reason.message : 'L’enregistrement du message a échoué.'
   } finally {
     busy.value = false
   }
@@ -68,14 +51,12 @@ async function submitContactForm() {
 
         <div class="form-group">
           <label class="form-label" for="contact-name">Nom complet</label>
-          <input id="contact-name" v-model="name" class="input" name="name" autocomplete="name" maxlength="100"
-            required />
+          <input id="contact-name" v-model="name" class="input" name="name" autocomplete="name" maxlength="100" required />
         </div>
 
         <div class="form-group">
           <label class="form-label" for="contact-email">Adresse e-mail</label>
-          <input id="contact-email" v-model="email" class="input" name="email" type="email" autocomplete="email"
-            maxlength="254" required />
+          <input id="contact-email" v-model="email" class="input" name="email" type="email" autocomplete="email" maxlength="254" required />
         </div>
 
         <div class="form-group">
@@ -91,8 +72,7 @@ async function submitContactForm() {
 
         <div class="form-group">
           <label class="form-label" for="contact-message">Votre message</label>
-          <textarea id="contact-message" v-model="message" class="textarea" name="message" minlength="10"
-            maxlength="4000" rows="6" required></textarea>
+          <textarea id="contact-message" v-model="message" class="textarea" name="message" minlength="10" maxlength="4000" rows="6" required></textarea>
         </div>
 
         <div class="contact-trap" aria-hidden="true">
@@ -104,7 +84,7 @@ async function submitContactForm() {
         <p v-if="success" class="modal-message" role="status">{{ success }}</p>
 
         <button class="btn btn-primary contact-submit" type="submit" :disabled="busy">
-          {{ busy ? 'Envoi en cours…' : 'Envoyer le message' }}
+          {{ busy ? 'Enregistrement…' : 'Envoyer le message' }}
         </button>
       </form>
 
@@ -118,42 +98,11 @@ async function submitContactForm() {
 </template>
 
 <style scoped>
-.contact-wrap {
-  max-width: 920px;
-}
-
-.contact-lead {
-  margin-bottom: 24px;
-  color: var(--text-muted);
-}
-
-.contact-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-
-.contact-form h2,
-.contact-details h2 {
-  margin-bottom: 18px;
-}
-
-.contact-submit {
-  width: 100%;
-}
-
-.contact-trap {
-  position: absolute;
-  left: -10000px;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-}
-
-@media (max-width: 680px) {
-  .contact-layout {
-    grid-template-columns: 1fr;
-  }
-}
+.contact-wrap { max-width: 920px; }
+.contact-lead { margin-bottom: 24px; color: var(--text-muted); }
+.contact-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr); gap: 20px; align-items: start; }
+.contact-form h2, .contact-details h2 { margin-bottom: 18px; }
+.contact-submit { width: 100%; }
+.contact-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+@media (max-width: 680px) { .contact-layout { grid-template-columns: 1fr; } }
 </style>

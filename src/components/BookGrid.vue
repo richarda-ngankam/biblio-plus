@@ -27,14 +27,10 @@ function closeBook() {
 }
 
 async function toggleFavorite(bookId) {
-  if (!library.user) {
-    await router.push({ name: 'login', query: { redirect: route.fullPath } })
-    return
-  }
   try {
     await library.toggleFavorite(bookId)
   } catch {
-    // Le store expose l’erreur de base de données dans la notification de l’application.
+    // Le store expose l’erreur dans la notification de l’application.
   }
 }
 
@@ -48,7 +44,7 @@ async function reserveBook() {
     reservationCode.value = await library.reserveBook(selectedBook.value.id)
     selectedBook.value = library.books.find((book) => book.id === selectedBook.value.id) ?? selectedBook.value
   } catch {
-    // Le store expose l’erreur de base de données dans la notification de l’application.
+    // Le store expose l’erreur dans la notification de l’application.
   } finally {
     reserving.value = false
   }

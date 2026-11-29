@@ -45,6 +45,12 @@ async function submit() {
 <template>
   <section class="container section-block auth-wrap">
     <h1>{{ mode === 'login' ? 'Connexion à votre espace' : 'Créer un compte lecteur' }}</h1>
+    <aside v-if="mode === 'login'" class="card auth-demo" aria-label="Comptes de démonstration">
+      <h2>Comptes de démonstration</h2>
+      <p><strong>Lecteur :</strong> lecteur@biblio.test · <strong>Mot de passe :</strong> demo1234</p>
+      <p><strong>Administrateur :</strong> admin@biblio.test · <strong>Mot de passe :</strong> demo1234</p>
+      <small>Authentification simulée : ces comptes et mots de passe sont des données de démonstration locales.</small>
+    </aside>
     <div class="auth-switch">
       <button class="btn btn-sm" :class="mode === 'login' ? 'btn-primary' : 'btn-ghost'" type="button" @click="mode = 'login'; formError = ''; message = ''">Connexion</button>
       <button class="btn btn-sm" :class="mode === 'signup' ? 'btn-primary' : 'btn-ghost'" type="button" @click="mode = 'signup'; formError = ''; message = ''">Créer un compte</button>
@@ -73,6 +79,10 @@ async function submit() {
 
 <style scoped>
 .auth-wrap { max-width: 520px; }
+.auth-demo { margin-bottom: 16px; background: var(--green-pale); }
+.auth-demo h2 { margin-bottom: 8px; font-family: var(--font-base); font-size: 1.05rem; }
+.auth-demo p { margin-bottom: 4px; }
+.auth-demo small { color: var(--text-muted); }
 .auth-switch { display: flex; gap: 8px; margin-bottom: 16px; }
 .auth-submit { width: 100%; }
 </style>

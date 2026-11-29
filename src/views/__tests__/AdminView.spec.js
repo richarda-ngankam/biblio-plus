@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
     saveBook: vi.fn(),
     deleteBook: vi.fn(),
     updateAdminLoan: vi.fn(),
+    resetDemoData: vi.fn(),
   },
   replace: vi.fn(),
 }))
@@ -27,6 +28,8 @@ vi.mock('vue-router', () => ({
 
 import AdminView from '../AdminView.vue'
 
+const emptyStats = { books: 0, availableBooks: 0, activeLoans: 0, overdueLoans: 0, todayReservations: 0, readers: 2 }
+
 describe('AdminView', () => {
   beforeEach(() => {
     mocks.library.books = []
@@ -34,10 +37,11 @@ describe('AdminView', () => {
     mocks.library.isAdmin = true
     mocks.library.initialize.mockReset().mockResolvedValue()
     mocks.library.loadBooks.mockReset().mockResolvedValue()
-    mocks.library.loadAdminData.mockReset().mockResolvedValue({ loans: [], profiles: [] })
+    mocks.library.loadAdminData.mockReset().mockResolvedValue({ loans: [], profiles: [], stats: emptyStats })
     mocks.library.saveBook.mockReset().mockResolvedValue()
     mocks.library.deleteBook.mockReset().mockResolvedValue()
     mocks.library.updateAdminLoan.mockReset().mockResolvedValue()
+    mocks.library.resetDemoData.mockReset().mockResolvedValue()
     mocks.replace.mockReset()
   })
 
@@ -62,5 +66,6 @@ describe('AdminView', () => {
       state: 'disponible',
     })
     expect(wrapper.text()).toContain('Livre ajouté au catalogue.')
+    expect(wrapper.text()).toContain('Données de démonstration enregistrées dans ce navigateur.')
   })
 })
