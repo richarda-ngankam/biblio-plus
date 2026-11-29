@@ -7,7 +7,6 @@ import BookDetailsModal from '@/components/BookDetailsModal.vue'
 
 defineProps({
   books: { type: Array, required: true },
-  horizontal: { type: Boolean, default: false },
 })
 
 const library = useLibraryStore()
@@ -35,7 +34,7 @@ async function toggleFavorite(bookId) {
   try {
     await library.toggleFavorite(bookId)
   } catch {
-    // The store exposes the database error in the application notice.
+    // Le store expose l’erreur de base de données dans la notification de l’application.
   }
 }
 
@@ -49,7 +48,7 @@ async function reserveBook() {
     reservationCode.value = await library.reserveBook(selectedBook.value.id)
     selectedBook.value = library.books.find((book) => book.id === selectedBook.value.id) ?? selectedBook.value
   } catch {
-    // The store exposes the database error in the application notice.
+    // Le store expose l’erreur de base de données dans la notification de l’application.
   } finally {
     reserving.value = false
   }
@@ -57,7 +56,7 @@ async function reserveBook() {
 </script>
 
 <template>
-  <div class="book-grid" :class="{ 'carousel-track': horizontal }">
+  <div class="book-grid">
     <BookCard
       v-for="book in books"
       :key="book.id"

@@ -1,5 +1,8 @@
 <script setup>
+import { useRoute } from 'vue-router'
+
 const currentYear = new Date().getFullYear()
+const route = useRoute()
 </script>
 
 <template>
@@ -21,9 +24,9 @@ const currentYear = new Date().getFullYear()
 
       <nav class="footer-navigation" aria-label="Liens de pied de page">
         <h2 class="footer-heading">Découvrir</h2>
-        <RouterLink to="/catalogue" class="footer-link">Le catalogue</RouterLink>
-        <RouterLink to="/evenements" class="footer-link">Nos événements</RouterLink>
-        <RouterLink to="/favoris" class="footer-link">Mes favoris</RouterLink>
+        <RouterLink to="/catalogue" class="footer-link" :aria-current="route.path === '/catalogue' ? 'page' : undefined">Le catalogue</RouterLink>
+        <RouterLink to="/evenements" class="footer-link" :aria-current="route.path === '/evenements' ? 'page' : undefined">Nos événements</RouterLink>
+        <RouterLink to="/favoris" class="footer-link" :aria-current="route.path === '/favoris' ? 'page' : undefined">Mes favoris</RouterLink>
       </nav>
 
       <div class="footer-contact">
@@ -50,31 +53,32 @@ const currentYear = new Date().getFullYear()
 <style scoped>
 .site-footer {
   margin-top: 48px;
-  padding: 48px 0 18px;
+  padding: 44px 0 18px;
   border-top: 1px solid var(--border-color);
-  background: var(--bg-surface);
-  color: var(--text-muted);
+  background: var(--footer-bg);
+  color: var(--text-main);
 }
 
 .footer-content {
   display: grid;
   grid-template-columns: minmax(240px, 1.5fr) repeat(2, minmax(160px, 1fr));
-  gap: 48px;
-  padding-bottom: 36px;
+  gap: 40px;
+  padding-bottom: 32px;
 }
 
 .footer-main {
-  max-width: 360px;
+  max-width: 380px;
 }
 
 .footer-brand {
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
   gap: 10px;
   color: var(--green-deep);
   font-family: var(--font-serif);
   font-size: 1.5rem;
-  font-weight: 700;
+  font-weight: 500;
   text-decoration: none;
 }
 
@@ -83,20 +87,18 @@ const currentYear = new Date().getFullYear()
   width: 36px;
   height: 36px;
   place-items: center;
+  border: 1px solid var(--green-deep);
   border-radius: 9px;
-  background: var(--green-deep);
-  color: #fff;
+  background: var(--bg-surface);
+  color: var(--green-deep);
   font-family: var(--font-base);
   font-size: 1rem;
 }
 
-.footer-brand-accent {
-  color: var(--green-deep);
-}
-
 .footer-description,
 .footer-contact p {
-  margin: 14px 0 18px;
+  margin: 12px 0 16px;
+  color: var(--text-muted);
   font-size: 0.92rem;
   line-height: 1.7;
 }
@@ -107,12 +109,14 @@ const currentYear = new Date().getFullYear()
   align-items: center;
   gap: 10px;
   padding: 8px 14px;
+  border: 1px solid var(--border-color);
   border-radius: var(--radius);
-  background: var(--green-pale);
+  background: var(--bg-surface);
   color: var(--green-deep);
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 500;
   text-decoration: none;
+  transition: background-color 160ms ease;
 }
 
 .footer-cta:hover {
@@ -120,11 +124,11 @@ const currentYear = new Date().getFullYear()
 }
 
 .footer-heading {
-  margin: 5px 0 16px;
+  margin: 5px 0 12px;
   color: var(--text-main);
   font-family: var(--font-base);
   font-size: 0.95rem;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .footer-navigation,
@@ -136,7 +140,7 @@ const currentYear = new Date().getFullYear()
 
 .footer-link {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   gap: 9px;
   color: var(--text-muted);
@@ -144,9 +148,11 @@ const currentYear = new Date().getFullYear()
   text-decoration: none;
 }
 
-.footer-link:hover {
+.footer-link:hover,
+.footer-link[aria-current='page'] {
   color: var(--green-deep);
   text-decoration: underline;
+  text-decoration-thickness: 2px;
   text-underline-offset: 4px;
 }
 
@@ -156,7 +162,7 @@ const currentYear = new Date().getFullYear()
 
 .footer-contact-link {
   color: var(--green-deep);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .footer-bottom {
@@ -166,6 +172,7 @@ const currentYear = new Date().getFullYear()
   gap: 8px 24px;
   padding-top: 16px;
   border-top: 1px solid var(--border-color);
+  color: var(--text-muted);
   font-size: 0.82rem;
 }
 
@@ -181,7 +188,7 @@ const currentYear = new Date().getFullYear()
 
   .footer-content {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 30px 24px;
+    gap: 28px 20px;
   }
 
   .footer-main {
@@ -193,7 +200,7 @@ const currentYear = new Date().getFullYear()
 @media (max-width: 420px) {
   .footer-content {
     grid-template-columns: 1fr;
-    gap: 24px;
+    gap: 20px;
   }
 
   .footer-main {

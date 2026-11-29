@@ -43,7 +43,7 @@ export const useLibraryStore = defineStore('library', () => {
       const client = requireSupabase()
       const { data, error: queryError } = await client
         .from('books')
-        .select('id, title, author, category, year, cover, summary, state')
+        .select('*')
         .order('title')
 
       if (queryError) throw queryError
