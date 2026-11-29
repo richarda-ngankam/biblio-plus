@@ -1,16 +1,46 @@
-/* src/assets/tokens.css — design tokens issus de la maquette */
 :root {
-  --color-primary: #1f6f54;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color-scheme: light;
+  --bg-main: #fffaf6;
+  --bg-surface: #ffffff;
+  --green-pale: #e8f3ed;
+  --green-deep: #1f6f54;
+  --green-deep-hover: #17543f;
+  --peach: #f4a98a;
+  --peach-hover: #ee9470;
+  --peach-pale: #fde9de;
+  --text-main: #1f2d3d;
+  --text-muted: #4a5568;
+  --border-color: #e2dcd5;
+  --radius: 12px;
+  --shadow-sm: 0 2px 8px rgba(31, 45, 61, 0.06);
+  --shadow-md: 0 8px 24px rgba(31, 45, 61, 0.1);
+  --color-primary: var(--green-deep);
   --color-primary-contrast: #ffffff;
-  --color-surface: #ffffff;
-  --color-bg: #f4f6f8;
-  --color-text: #1f2d3d;
+  --color-surface: var(--bg-surface);
+  --color-bg: var(--bg-main);
+  --color-text: var(--text-main);
   --color-danger: #b3261e;
-  --font-base: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-base: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Lora', Georgia, serif;
   --fs-300: 1.125rem;
   --fs-400: 1rem;
   --space-2: 0.5rem;
   --space-4: 1rem;
   --space-6: 1.5rem;
-  --radius: 0.75rem;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-main: #121715;
+  --bg-surface: #1b2220;
+  --green-pale: #1e332b;
+  --green-deep: #2a8c6b;
+  --green-deep-hover: #35a37e;
+  --peach-pale: #36251f;
+  --text-main: #f3f0ec;
+  --text-muted: #b0b8b4;
+  --border-color: #2d3834;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
 }

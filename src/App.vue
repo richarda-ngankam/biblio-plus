@@ -1,12 +1,23 @@
 <script setup>
+import { onMounted } from 'vue'
+import { useLibraryStore } from '@/stores/library'
 import AppHeader from '@/components/AppHeader.vue'
 import AppFooter from '@/components/AppFooter.vue'
-import HomeView from '@/views/HomeView.vue'
+
+const library = useLibraryStore()
+
+onMounted(() => library.initialize())
 </script>
 
 <template>
   <a class="skip-link" href="#contenu">Aller au contenu</a>
   <AppHeader />
-  <main id="contenu" tabindex="-1"><HomeView /></main>
+  <div v-if="library.error" class="app-notice" role="status">
+    <span>{{ library.error }}</span>
+    <button type="button" aria-label="Fermer le message" @click="library.error = ''">×</button>
+  </div>
+  <main id="contenu" tabindex="-1">
+    <RouterView />
+  </main>
   <AppFooter />
 </template>

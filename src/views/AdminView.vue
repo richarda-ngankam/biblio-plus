@@ -1,0 +1,457 @@
+<script setup>
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useLibraryStore } from '@/stores/library'
+
+const library = useLibraryStore()
+const router = useRouter()
+const activeTab = ref('overview')
+const loans = ref([])
+const readers = ref([])
+const searchBooks = ref('')
+const searchLoans = ref('')
+const loading = ref(false)
+const saving = ref(false)
+const error = ref('')
+const success = ref('')
+const editingBookId = ref(null)
+const bookFormOpen = ref(false)
+const bookForm = ref(emptyBook())
+
+function emptyBook() {
+  return {
+    title: '',
+    author: '',
+    category: '',
+    year: '',
+    cover: '',
+    summary: '',
+    state: 'disponible',
+  }
+}
+
+const filteredBooks = computed(() => {
+  const search = searchBooks.value.trim().toLocaleLowerCase('fr')
+  if (!search) return library.books
+  return library.books.filter((book) =>
+    `${book.title} ${book.author} ${book.category ?? ''}`.toLocaleLowerCase('fr').includes(search),
+  )
+})
+
+const filteredLoans = computed(() => {
+  const search = searchLoans.value.trim().toLocaleLowerCase('fr')
+  if (!search) return loans.value
+  return loans.value.filter((loan) =>
+    `${loan.ticket_number} ${loan.books?.title ?? ''} ${loan.profiles?.full_name ?? ''} ${loan.status}`
+      .toLocaleLowerCase('fr')
+      .includes(search),
+  )
+})
+
+const availableBooks = computed(() => library.books.filter((book) => book.state === 'disponible').length)
+const pendingLoans = computed(() => loans.value.filter((loan) => loan.status === 'reserve').length)
+const activeLoans = computed(() => loans.value.filter((loan) => loan.status === 'emprunte').length)
+
+watch(
+  () => library.isAdmin,
+  (authorized) => {
+    if (!authorized && library.initialized) router.replace('/compte')
+  },
+)
+
+onMounted(async () => {
+  await library.initialize()
+  if (!library.user) {
+    await router.replace({ name: 'login', query: { redirect: '/admin' } })
+    return
+  }
+  if (!library.isAdmin) {
+    await router.replace('/compte')
+    return
+  }
+  await refreshDashboard()
+})
+
+async function refreshDashboard() {
+  loading.value = true
+  error.value = ''
+  try {
+    const [, data] = await Promise.all([library.loadBooks(), library.loadAdminData()])
+    loans.value = data.loans
+    readers.value = data.profiles
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : 'Impossible de charger le tableau de bord.'
+  } finally {
+    loading.value = false
+  }
+}
+
+function startNewBook() {
+  editingBookId.value = null
+  bookForm.value = emptyBook()
+  bookFormOpen.value = true
+  error.value = ''
+  success.value = ''
+  activeTab.value = 'books'
+}
+
+function editBook(book) {
+  editingBookId.value = book.id
+  bookFormOpen.value = true
+  bookForm.value = {
+    title: book.title,
+    author: book.author,
+    category: book.category ?? '',
+    year: book.year ?? '',
+    cover: book.cover ?? '',
+    summary: book.summary ?? '',
+    state: book.state,
+  }
+  error.value = ''
+  success.value = ''
+}
+
+function cancelBookEdit() {
+  editingBookId.value = null
+  bookFormOpen.value = false
+  bookForm.value = emptyBook()
+}
+
+async function saveBook() {
+  saving.value = true
+  error.value = ''
+  success.value = ''
+  try {
+    const book = {
+      title: bookForm.value.title.trim(),
+      author: bookForm.value.author.trim(),
+      category: bookForm.value.category.trim() || null,
+      year: bookForm.value.year ? Number(bookForm.value.year) : null,
+      cover: bookForm.value.cover.trim() || null,
+      summary: bookForm.value.summary.trim() || null,
+      state: bookForm.value.state,
+    }
+    await library.saveBook(editingBookId.value, book)
+    success.value = editingBookId.value === null ? 'Livre ajouté au catalogue.' : 'Livre modifié.'
+    cancelBookEdit()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : 'Impossible d’enregistrer ce livre.'
+  } finally {
+    saving.value = false
+  }
+}
+
+async function removeBook(book) {
+  if (!window.confirm(`Supprimer « ${book.title} » du catalogue ?`)) return
+
+  error.value = ''
+  success.value = ''
+  try {
+    await library.deleteBook(book.id)
+    success.value = 'Livre supprimé du catalogue.'
+  } catch (reason) {
+    error.value = reason instanceof Error
+      ? reason.message
+      : 'Impossible de supprimer ce livre. Vérifiez qu’il n’est lié à aucune réservation.'
+  }
+}
+
+async function changeLoanStatus(loan, status) {
+  error.value = ''
+  success.value = ''
+  try {
+    await library.updateAdminLoan(loan.id, status)
+    const updated = loans.value.find((item) => item.id === loan.id)
+    if (updated) {
+      updated.status = status
+      if (status === 'emprunte') {
+        updated.borrowed_at = new Date().toISOString().slice(0, 10)
+      } else if (status === 'rendu') {
+        updated.returned_at = new Date().toISOString().slice(0, 10)
+      }
+    }
+    success.value = `Réservation ${loan.ticket_number} mise à jour.`
+    await library.loadAdminData().then((data) => {
+      loans.value = data.loans
+    })
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : 'Impossible de modifier cette réservation.'
+  }
+}
+
+function statusLabel(status) {
+  return {
+    reserve: 'Réservé',
+    emprunte: 'Emprunté',
+    rendu: 'Rendu',
+    annule: 'Annulé',
+  }[status] ?? status
+}
+
+function formatDate(value) {
+  if (!value) return '—'
+  return new Intl.DateTimeFormat('fr-FR').format(new Date(`${value.slice(0, 10)}T00:00:00`))
+}
+</script>
+
+<template>
+  <section class="container section-block admin-page">
+    <header class="admin-heading">
+      <div>
+        <p class="admin-eyebrow">Biblio+ · Gestion</p>
+        <h1>Tableau de bord</h1>
+      </div>
+      <button class="btn btn-outline" type="button" :disabled="loading" @click="refreshDashboard">
+        <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+        Actualiser
+      </button>
+    </header>
+
+    <p v-if="error" class="form-error admin-notice" role="alert">{{ error }}</p>
+    <p v-if="success" class="modal-message admin-notice" role="status">{{ success }}</p>
+    <p v-if="loading" class="card admin-loading" role="status">Chargement des données…</p>
+
+    <nav class="admin-tabs" aria-label="Sections d’administration">
+      <button
+        v-for="tab in [
+          { id: 'overview', label: 'Vue d’ensemble', icon: 'fa-chart-pie' },
+          { id: 'books', label: 'Catalogue', icon: 'fa-book' },
+          { id: 'loans', label: 'Réservations', icon: 'fa-book-open-reader' },
+          { id: 'readers', label: 'Lecteurs', icon: 'fa-users' },
+        ]"
+        :key="tab.id"
+        class="btn btn-sm"
+        :class="activeTab === tab.id ? 'btn-primary' : 'btn-ghost'"
+        type="button"
+        @click="activeTab = tab.id; error = ''; success = ''"
+      >
+        <i class="fa-solid" :class="tab.icon" aria-hidden="true"></i>
+        {{ tab.label }}
+      </button>
+    </nav>
+
+    <section v-if="activeTab === 'overview'" aria-labelledby="overview-title">
+      <h2 id="overview-title" class="sr-only">Vue d’ensemble</h2>
+      <div class="admin-stat-grid">
+        <article class="card admin-stat">
+          <span class="admin-stat-icon"><i class="fa-solid fa-book" aria-hidden="true"></i></span>
+          <div><p>Livres au catalogue</p><strong>{{ library.books.length }}</strong></div>
+        </article>
+        <article class="card admin-stat">
+          <span class="admin-stat-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span>
+          <div><p>Disponibles</p><strong>{{ availableBooks }}</strong></div>
+        </article>
+        <article class="card admin-stat">
+          <span class="admin-stat-icon"><i class="fa-solid fa-clock" aria-hidden="true"></i></span>
+          <div><p>À traiter</p><strong>{{ pendingLoans }}</strong></div>
+        </article>
+        <article class="card admin-stat">
+          <span class="admin-stat-icon"><i class="fa-solid fa-book-open-reader" aria-hidden="true"></i></span>
+          <div><p>Emprunts actifs</p><strong>{{ activeLoans }}</strong></div>
+        </article>
+        <article class="card admin-stat">
+          <span class="admin-stat-icon"><i class="fa-solid fa-users" aria-hidden="true"></i></span>
+          <div><p>Lecteurs inscrits</p><strong>{{ readers.length }}</strong></div>
+        </article>
+      </div>
+
+      <section class="card admin-recent">
+        <div class="section-header">
+          <div><h2>Activité récente</h2><p class="book-meta">Emprunts et réservations les plus récents</p></div>
+          <button class="btn btn-outline btn-sm" type="button" @click="activeTab = 'loans'">Voir les réservations</button>
+        </div>
+        <div v-if="loans.length === 0" class="empty-state">Aucune réservation pour le moment.</div>
+        <div v-else class="table-responsive">
+          <table>
+            <thead><tr><th>Ticket</th><th>Livre</th><th>Lecteur</th><th>Date</th><th>Statut</th></tr></thead>
+            <tbody>
+              <tr v-for="loan in loans.slice(0, 5)" :key="loan.id">
+                <td><strong>{{ loan.ticket_number }}</strong></td>
+                <td>{{ loan.books?.title ?? 'Livre supprimé' }}</td>
+                <td>{{ loan.profiles?.full_name ?? 'Lecteur' }}</td>
+                <td>{{ formatDate(loan.reserved_at) }}</td>
+                <td><span class="status-pill" :class="`status-${loan.status}`">{{ statusLabel(loan.status) }}</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <section v-else-if="activeTab === 'books'" aria-labelledby="books-title">
+      <div class="section-header admin-section-header">
+        <div><h2 id="books-title">Gestion du catalogue</h2><p class="book-meta">Ajouter, modifier ou supprimer les ouvrages.</p></div>
+        <button class="btn btn-primary" type="button" @click="startNewBook">
+          <i class="fa-solid fa-plus" aria-hidden="true"></i> Ajouter un livre
+        </button>
+      </div>
+
+      <form v-if="bookFormOpen" class="card admin-book-form" @submit.prevent="saveBook">
+        <h3>{{ editingBookId === null ? 'Nouvel ouvrage' : 'Modifier l’ouvrage' }}</h3>
+        <div class="admin-form-grid">
+          <div class="form-group">
+            <label class="form-label" for="book-title">Titre</label>
+            <input id="book-title" v-model="bookForm.title" class="input" maxlength="200" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="book-author">Auteur</label>
+            <input id="book-author" v-model="bookForm.author" class="input" maxlength="150" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="book-category">Catégorie</label>
+            <input id="book-category" v-model="bookForm.category" class="input" maxlength="80" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="book-year">Année de publication</label>
+            <input id="book-year" v-model="bookForm.year" class="input" type="number" min="0" max="9999" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="book-state">Disponibilité</label>
+            <select
+              id="book-state"
+              v-model="bookForm.state"
+              class="select"
+              :disabled="bookForm.state === 'reserve' || bookForm.state === 'emprunte'"
+              required
+            >
+              <option value="disponible">Disponible</option>
+              <option value="indisponible">Indisponible</option>
+              <option v-if="bookForm.state === 'reserve'" value="reserve">Réservé — géré par les réservations</option>
+              <option v-if="bookForm.state === 'emprunte'" value="emprunte">Emprunté — géré par les réservations</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="book-cover">URL de couverture (facultatif)</label>
+            <input id="book-cover" v-model="bookForm.cover" class="input" type="url" />
+          </div>
+          <div class="form-group admin-form-wide">
+            <label class="form-label" for="book-summary">Résumé</label>
+            <textarea id="book-summary" v-model="bookForm.summary" class="textarea" maxlength="2000" rows="3"></textarea>
+          </div>
+        </div>
+        <div class="admin-form-actions">
+          <button class="btn btn-primary" type="submit" :disabled="saving">
+            {{ saving ? 'Enregistrement…' : editingBookId === null ? 'Ajouter au catalogue' : 'Enregistrer les modifications' }}
+          </button>
+          <button class="btn btn-ghost" type="button" @click="cancelBookEdit">Annuler</button>
+        </div>
+      </form>
+
+      <div class="filters-bar admin-filter">
+        <div class="form-group">
+          <label class="form-label" for="book-search">Rechercher un livre</label>
+          <input id="book-search" v-model="searchBooks" class="input" type="search" placeholder="Titre, auteur, catégorie…" />
+        </div>
+      </div>
+      <div v-if="filteredBooks.length === 0" class="card empty-state">Aucun ouvrage trouvé.</div>
+      <div v-else class="table-responsive card admin-table-card">
+        <table>
+          <thead><tr><th>Titre</th><th>Auteur</th><th>Catégorie</th><th>Année</th><th>État</th><th>Actions</th></tr></thead>
+          <tbody>
+            <tr v-for="book in filteredBooks" :key="book.id">
+              <td><strong>{{ book.title }}</strong></td>
+              <td>{{ book.author }}</td>
+              <td>{{ book.category || '—' }}</td>
+              <td>{{ book.year || '—' }}</td>
+              <td><span class="status-pill" :class="`status-${book.state}`">{{ statusLabel(book.state) }}</span></td>
+              <td class="admin-row-actions">
+                <button class="btn btn-ghost btn-sm" type="button" :aria-label="`Modifier ${book.title}`" @click="editBook(book)">Modifier</button>
+                <button class="btn btn-ghost btn-sm admin-delete" type="button" :aria-label="`Supprimer ${book.title}`" @click="removeBook(book)">Supprimer</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section v-else-if="activeTab === 'loans'" aria-labelledby="loans-title">
+      <div class="section-header admin-section-header">
+        <div><h2 id="loans-title">Réservations et emprunts</h2><p class="book-meta">Valider les retraits, annuler les réservations et enregistrer les retours.</p></div>
+      </div>
+      <div class="filters-bar admin-filter">
+        <div class="form-group">
+          <label class="form-label" for="loan-search">Rechercher une réservation</label>
+          <input id="loan-search" v-model="searchLoans" class="input" type="search" placeholder="Ticket, livre, lecteur…" />
+        </div>
+      </div>
+      <div v-if="filteredLoans.length === 0" class="card empty-state">Aucune réservation trouvée.</div>
+      <div v-else class="table-responsive card admin-table-card">
+        <table>
+          <thead><tr><th>Ticket / dates</th><th>Ouvrage</th><th>Lecteur</th><th>Statut</th><th>Opérations</th></tr></thead>
+          <tbody>
+            <tr v-for="loan in filteredLoans" :key="loan.id">
+              <td>
+                <strong>{{ loan.ticket_number }}</strong><br />
+                <small>Réservé le {{ formatDate(loan.reserved_at) }}</small>
+                <small v-if="loan.due_at"><br />Retour prévu le {{ formatDate(loan.due_at) }}</small>
+              </td>
+              <td>{{ loan.books?.title ?? 'Livre supprimé' }}<br /><small>{{ loan.books?.author }}</small></td>
+              <td>{{ loan.profiles?.full_name ?? 'Lecteur' }}</td>
+              <td><span class="status-pill" :class="`status-${loan.status}`">{{ statusLabel(loan.status) }}</span></td>
+              <td class="admin-row-actions">
+                <template v-if="loan.status === 'reserve'">
+                  <button class="btn btn-outline btn-sm" type="button" @click="changeLoanStatus(loan, 'emprunte')">Confirmer le prêt</button>
+                  <button class="btn btn-ghost btn-sm admin-delete" type="button" @click="changeLoanStatus(loan, 'annule')">Annuler</button>
+                </template>
+                <button v-else-if="loan.status === 'emprunte'" class="btn btn-outline btn-sm" type="button" @click="changeLoanStatus(loan, 'rendu')">Enregistrer le retour</button>
+                <span v-else>—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section v-else aria-labelledby="readers-title">
+      <div class="section-header admin-section-header">
+        <div><h2 id="readers-title">Comptes lecteurs</h2><p class="book-meta">Liste des comptes et de leurs rôles.</p></div>
+      </div>
+      <div v-if="readers.length === 0" class="card empty-state">Aucun compte lecteur enregistré.</div>
+      <div v-else class="table-responsive card admin-table-card">
+        <table>
+          <thead><tr><th>Nom</th><th>Rôle</th></tr></thead>
+          <tbody>
+            <tr v-for="reader in readers" :key="reader.id">
+              <td>{{ reader.full_name }}</td>
+              <td>{{ reader.role === 'admin' ? 'Administrateur' : 'Lecteur' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+</template>
+
+<style scoped>
+.admin-page { max-width: 1240px; }
+.admin-heading, .admin-section-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.admin-heading { margin-bottom: 20px; }
+.admin-heading h1, .admin-section-header h2 { margin-bottom: 4px; }
+.admin-eyebrow { margin-bottom: 4px; color: var(--green-deep); font-size: .82rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.admin-notice { margin-bottom: 16px; }
+.admin-loading { margin-bottom: 16px; }
+.admin-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.admin-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.admin-stat { display: flex; align-items: center; gap: 14px; }
+.admin-stat-icon { display: grid; width: 48px; height: 48px; flex: 0 0 48px; place-items: center; border-radius: 50%; background: var(--green-pale); color: var(--green-deep); }
+.admin-stat p { margin: 0; color: var(--text-muted); font-size: .88rem; }
+.admin-stat strong { font-size: 1.65rem; line-height: 1.2; }
+.admin-recent, .admin-book-form { margin-bottom: 24px; }
+.admin-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.admin-form-wide { grid-column: 1 / -1; }
+.admin-form-actions, .admin-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.admin-filter { grid-template-columns: minmax(240px, 1fr); margin-top: 20px; }
+.admin-filter .form-group { margin: 0; }
+.admin-table-card { padding: 8px 18px; }
+.admin-delete { color: #b91c1c; }
+.status-annule { background: #e5e7eb; color: #374151; }
+.status-rendu { background: var(--green-pale); color: var(--green-deep); }
+.status-indisponible { background: #e5e7eb; color: #374151; }
+.admin-recent .section-header { margin-bottom: 8px; }
+td small { color: var(--text-muted); }
+@media (max-width: 600px) {
+  .admin-stat-grid, .admin-form-grid { grid-template-columns: 1fr; }
+  .admin-form-wide { grid-column: auto; }
+  .admin-tabs .btn { flex: 1 1 calc(50% - 8px); }
+}
+</style>
