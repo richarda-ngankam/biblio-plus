@@ -18,6 +18,12 @@ const success = ref('')
 const editingBookId = ref(null)
 const bookFormOpen = ref(false)
 const bookForm = ref(emptyBook())
+const weeklyBookIds = ref([])
+const weeklyNote = ref('')
+const weeklyLimitMessage = ref('')
+const weeklyPreviewBooks = computed(() => weeklyBookIds.value
+  .map((id) => library.books.find((book) => book.id === id))
+  .filter(Boolean))
 
 function emptyBook() {
   return {
@@ -73,14 +79,51 @@ async function refreshDashboard() {
   loading.value = true
   error.value = ''
   try {
-    const [, data] = await Promise.all([library.loadBooks(), library.loadAdminData()])
+    const [, data, selection] = await Promise.all([
+      library.loadBooks(),
+      library.loadAdminData(),
+      library.loadWeeklySelection(),
+    ])
     loans.value = data.loans
     readers.value = data.profiles
     stats.value = data.stats
+    weeklyBookIds.value = selection.books.map((book) => book.id)
+    weeklyNote.value = selection.note
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : 'Impossible de charger le tableau de bord.'
   } finally {
     loading.value = false
+  }
+}
+
+function toggleWeeklyBook(bookId, event) {
+  weeklyLimitMessage.value = ''
+  if (event.target.checked) {
+    if (weeklyBookIds.value.length >= 4) {
+      event.target.checked = false
+      weeklyLimitMessage.value = '4 livres maximum'
+      return
+    }
+    weeklyBookIds.value = [...weeklyBookIds.value, bookId]
+  } else {
+    weeklyBookIds.value = weeklyBookIds.value.filter((id) => id !== bookId)
+  }
+}
+
+async function saveWeeklySelection() {
+  saving.value = true
+  error.value = ''
+  success.value = ''
+  try {
+    const selection = await library.saveWeeklySelection(weeklyBookIds.value, weeklyNote.value)
+    weeklyBookIds.value = selection.books.map((book) => book.id)
+    weeklyNote.value = selection.note
+    weeklyLimitMessage.value = ''
+    success.value = 'Sélection de la semaine enregistrée.'
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : 'Impossible d’enregistrer la sélection de la semaine.'
+  } finally {
+    saving.value = false
   }
 }
 
@@ -238,6 +281,7 @@ function formatDate(value) {
           { id: 'overview', label: 'Vue d’ensemble', icon: 'fa-chart-pie' },
           { id: 'books', label: 'Catalogue', icon: 'fa-book' },
           { id: 'loans', label: 'Réservations', icon: 'fa-book-open-reader' },
+          { id: 'weekly', label: 'Sélection de la semaine', icon: 'fa-bookmark' },
           { id: 'readers', label: 'Lecteurs', icon: 'fa-users' },
         ]"
         :key="tab.id"
@@ -300,6 +344,66 @@ function formatDate(value) {
             </tbody>
           </table>
         </div>
+      </section>
+    </section>
+
+    <section v-else-if="activeTab === 'weekly'" aria-labelledby="weekly-admin-title">
+      <div class="section-header admin-section-header">
+        <div>
+          <h2 id="weekly-admin-title">Sélection de la semaine</h2>
+          <p class="book-meta">Choisissez les livres mis en avant sur la page d’accueil.</p>
+        </div>
+      </div>
+
+      <form class="card admin-weekly-form" @submit.prevent="saveWeeklySelection">
+        <fieldset class="weekly-book-picker">
+          <legend class="form-label">Livres à inclure</legend>
+          <label v-for="book in library.books" :key="book.id" class="weekly-admin-option" :for="`weekly-book-${book.id}`">
+            <input
+              :id="`weekly-book-${book.id}`"
+              type="checkbox"
+              :checked="weeklyBookIds.includes(book.id)"
+              @change="toggleWeeklyBook(book.id, $event)"
+            />
+            <span>
+              <strong>{{ book.title }}</strong>
+              <small>{{ book.author }} · {{ statusLabel(book.state) }}</small>
+            </span>
+          </label>
+          <p v-if="weeklyLimitMessage" id="weekly-limit-message" class="form-error weekly-limit-message" role="status">{{ weeklyLimitMessage }}</p>
+        </fieldset>
+
+        <div class="weekly-note-form">
+          <label class="form-label" for="weekly-librarian-note">Mot du bibliothécaire</label>
+          <textarea
+            id="weekly-librarian-note"
+            v-model="weeklyNote"
+            class="textarea"
+            maxlength="200"
+            rows="4"
+            aria-describedby="weekly-note-count"
+          ></textarea>
+          <p id="weekly-note-count" class="book-meta weekly-note-count">{{ weeklyNote.length }} / 200 caractères</p>
+        </div>
+
+        <button class="btn btn-primary" type="submit" :disabled="saving">
+          {{ saving ? 'Enregistrement…' : 'Enregistrer la sélection' }}
+        </button>
+      </form>
+
+      <section class="card weekly-preview-section" aria-labelledby="weekly-preview-title">
+        <h3 id="weekly-preview-title">Aperçu des livres choisis</h3>
+        <ul v-if="weeklyPreviewBooks.length" class="weekly-preview-list">
+          <li v-for="book in weeklyPreviewBooks" :key="book.id" class="weekly-preview-book">
+            <img v-if="book.cover" :src="book.cover" :alt="`Couverture de ${book.title}`" loading="lazy" />
+            <div>
+              <strong>{{ book.title }}</strong>
+              <span>{{ book.author }}</span>
+              <span class="book-meta">{{ statusLabel(book.state) }}</span>
+            </div>
+          </li>
+        </ul>
+        <p v-else class="book-meta">Aucun livre choisi.</p>
       </section>
     </section>
 
@@ -464,6 +568,21 @@ function formatDate(value) {
 .admin-stat p { margin: 0; color: var(--text-muted); font-size: .88rem; }
 .admin-stat strong { font-size: 1.65rem; line-height: 1.2; }
 .admin-recent, .admin-book-form { margin-bottom: 24px; }
+.admin-weekly-form, .weekly-preview-section { margin-bottom: 24px; }
+.weekly-book-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; margin: 0 0 20px; padding: 0; border: 0; }
+.weekly-book-picker legend { grid-column: 1 / -1; }
+.weekly-admin-option { display: flex; min-height: 52px; align-items: center; gap: 10px; padding: 8px; border: 1px solid var(--border-color); border-radius: var(--radius); cursor: pointer; }
+.weekly-admin-option input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: var(--green-deep); }
+.weekly-admin-option span, .weekly-preview-book div { display: flex; min-width: 0; flex-direction: column; }
+.weekly-admin-option small { color: var(--text-muted); }
+.weekly-limit-message { grid-column: 1 / -1; margin: 0; }
+.weekly-note-form { margin-bottom: 16px; }
+.weekly-note-count { margin: 4px 0 0; text-align: right; }
+.weekly-preview-section h3 { margin-bottom: 16px; }
+.weekly-preview-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.weekly-preview-book { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-surface); }
+.weekly-preview-book img { width: 56px; height: 84px; flex: 0 0 56px; border-radius: 4px; object-fit: cover; }
+.weekly-preview-book span { color: var(--text-muted); font-size: .88rem; }
 .admin-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 .admin-form-wide { grid-column: 1 / -1; }
 .admin-form-actions, .admin-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

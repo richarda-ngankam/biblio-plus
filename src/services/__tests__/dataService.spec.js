@@ -1,11 +1,12 @@
 import { webcrypto } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import seedBooks from '../../../public/data/books.json'
-import { clearAll } from '../storage'
+import { clearAll, writeJSON } from '../storage'
 import {
   cancelReservation,
   confirmPickup,
   getBooks,
+  getWeeklySelection,
   listFavorites,
   listLoans,
   reserveBook,
@@ -13,6 +14,7 @@ import {
   returnBook,
   signIn,
   signOut,
+  setWeeklySelection,
   toggleFavorite,
 } from '../dataService'
 
@@ -85,5 +87,64 @@ describe('dataService — transactions locales', () => {
   it('refuse une seconde réservation du même livre', async () => {
     await reserveBook(1)
     await expect(reserveBook(1)).rejects.toThrow('plus disponible')
+  })
+
+  it('initialise la sélection avec les trois livres et le mot demandés', async () => {
+    const selection = await getWeeklySelection()
+
+    expect(selection.books.map((book) => book.id)).toEqual([9, 3, 6])
+    expect(selection.note).toBe('Trois lectures pour commencer la semaine : un classique, une dystopie et un essai.')
+    expect(selection.weekStart).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(selection.weekEnd).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(new Date(`${selection.weekEnd}T00:00:00Z`).getTime() - new Date(`${selection.weekStart}T00:00:00Z`).getTime()).toBe(6 * 24 * 60 * 60 * 1000)
+    expect(selection.books[0]).toHaveProperty('state')
+  })
+
+  it('remplace les livres et le mot de la sélection lorsqu’un admin enregistre', async () => {
+    await signOut()
+    await signIn('admin@biblio.test', 'demo1234')
+
+    const saved = await setWeeklySelection([1, 4], 'Deux choix pour cette semaine.')
+    const selection = await getWeeklySelection()
+
+    expect(saved).toMatchObject({ bookIds: [1, 4], note: 'Deux choix pour cette semaine.' })
+    expect(saved.updatedAt).toBeTruthy()
+    expect(selection.books.map((book) => book.id)).toEqual([1, 4])
+    expect(selection.note).toBe('Deux choix pour cette semaine.')
+  })
+
+  it('refuse plus de quatre livres et une note supérieure à 200 caractères', async () => {
+    await signOut()
+    await signIn('admin@biblio.test', 'demo1234')
+
+    await expect(setWeeklySelection([1, 2, 3, 4, 5], 'Une note.')).rejects.toThrow('4 livres maximum')
+    await expect(setWeeklySelection([1], 'x'.repeat(201))).rejects.toThrow('200 caractères')
+  })
+
+  it('refuse la modification par un compte non administrateur', async () => {
+    await expect(setWeeklySelection([1, 4], 'Note lecteur.')).rejects.toThrow('administrateurs')
+  })
+
+  it('complète à trois livres disponibles après la suppression d’un livre choisi', async () => {
+    writeJSON('data.books', (await getBooks()).filter((book) => book.id !== 9))
+
+    const selection = await getWeeklySelection()
+
+    expect(selection.books).toHaveLength(3)
+    expect(selection.books.map((book) => book.id)).toContain(3)
+    expect(selection.books.map((book) => book.id)).toContain(6)
+    expect(selection.books.map((book) => book.id)).not.toContain(9)
+    expect(selection.books[2]).toMatchObject({ id: 4, state: 'disponible', borrow_count: 67 })
+  })
+
+  it('rétablit la sélection de départ après la réinitialisation', async () => {
+    await signOut()
+    await signIn('admin@biblio.test', 'demo1234')
+    await setWeeklySelection([1, 4], 'Sélection modifiée.')
+    await resetDemoData()
+
+    const selection = await getWeeklySelection()
+    expect(selection.books.map((book) => book.id)).toEqual([9, 3, 6])
+    expect(selection.note).toBe('Trois lectures pour commencer la semaine : un classique, une dystopie et un essai.')
   })
 })

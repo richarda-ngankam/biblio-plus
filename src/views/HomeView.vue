@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useLibraryStore } from '@/stores/library'
 import { featuredEvents } from '@/data/events'
@@ -9,6 +9,21 @@ const library = useLibraryStore()
 const router = useRouter()
 const query = ref('')
 const featuredBooks = computed(() => library.books.slice(0, 6))
+const weeklyBooks = computed(() => library.weeklySelection?.books ?? [])
+const weeklyBookIds = computed(() => weeklyBooks.value.map((book) => book.id))
+const weeklyRangeLabel = computed(() => {
+  const selection = library.weeklySelection
+  if (!selection) return ''
+  const format = (value, includeYear = false) => new Intl.DateTimeFormat('fr-FR', {
+    day: 'numeric',
+    month: 'long',
+    ...(includeYear ? { year: 'numeric' } : {}),
+  }).format(new Date(`${value}T12:00:00`))
+  const differentYear = selection.weekStart.slice(0, 4) !== selection.weekEnd.slice(0, 4)
+  return `Semaine du ${format(selection.weekStart, differentYear)} au ${format(selection.weekEnd, differentYear)}`
+})
+
+onMounted(() => { void library.initialize() })
 
 function searchCatalog() {
   router.push({ name: 'catalogue', query: query.value.trim() ? { q: query.value.trim() } : {} })
@@ -25,6 +40,30 @@ function searchCatalog() {
         <input id="hero-search" v-model="query" class="input" type="search" placeholder="Rechercher un titre, un auteur…" />
         <button class="btn btn-primary" type="submit">Rechercher</button>
       </form>
+    </div>
+  </section>
+
+  <section
+    v-if="library.weeklySelection"
+    class="section-block container weekly-selection"
+    aria-labelledby="weekly-selection-title"
+  >
+    <header class="section-header weekly-selection-header">
+      <div>
+        <h2 id="weekly-selection-title">Sélection de la semaine</h2>
+        <p class="weekly-week-range">{{ weeklyRangeLabel }}</p>
+      </div>
+    </header>
+    <blockquote class="weekly-note">
+      <p>{{ library.weeklySelection.note }}</p>
+      <cite>L'équipe de la bibliothèque</cite>
+    </blockquote>
+    <p v-if="!weeklyBooks.length" class="book-meta" role="status">Aucun livre à présenter cette semaine.</p>
+    <div v-else class="weekly-scroll">
+      <BookGrid :books="weeklyBooks" :weekly-ids="weeklyBookIds" />
+    </div>
+    <div class="featured-cta">
+      <RouterLink class="btn btn-outline" to="/catalogue">Voir tout le catalogue</RouterLink>
     </div>
   </section>
 
@@ -69,7 +108,71 @@ function searchCatalog() {
   margin-top: var(--space-6);
 }
 
+.weekly-selection-header {
+  align-items: baseline;
+  margin-bottom: var(--space-4);
+}
+
+.weekly-selection-header h2 {
+  margin-bottom: var(--space-1);
+}
+
+.weekly-week-range {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.weekly-note {
+  margin: 0 0 var(--space-6);
+  padding: var(--space-3) var(--space-5);
+  border-inline-start: 3px solid var(--peach);
+  color: var(--text-main);
+  font-family: var(--font-serif);
+}
+
+.weekly-note p {
+  margin-bottom: var(--space-2);
+}
+
+.weekly-note cite {
+  color: var(--text-muted);
+  font-family: var(--font-base);
+  font-size: 0.88rem;
+  font-style: normal;
+}
+
+.weekly-scroll {
+  min-width: 0;
+}
+
+.weekly-scroll :deep(.book-grid) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.weekly-scroll :deep(.book-grid-item) {
+  min-width: 0;
+}
+
 .events-preview {
   padding-top: var(--space-2);
+}
+
+@media (max-width: 639px) {
+  .weekly-scroll :deep(.book-grid) {
+    display: flex;
+    overflow-x: auto;
+    gap: var(--space-4);
+    padding: 2px 2px var(--space-2);
+    scroll-padding-inline: 2px;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-inline: contain;
+  }
+
+  .weekly-scroll :deep(.book-grid-item) {
+    flex: 0 0 min(78vw, 270px);
+    scroll-snap-align: start;
+  }
 }
 </style>

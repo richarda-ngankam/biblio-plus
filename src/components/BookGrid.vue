@@ -5,8 +5,9 @@ import { useLibraryStore } from '@/stores/library'
 import BookCard from '@/components/BookCard.vue'
 import BookDetailsModal from '@/components/BookDetailsModal.vue'
 
-defineProps({
+const props = defineProps({
   books: { type: Array, required: true },
+  weeklyIds: { type: Array, default: () => [] },
 })
 
 const library = useLibraryStore()
@@ -52,16 +53,17 @@ async function reserveBook() {
 </script>
 
 <template>
-  <div class="book-grid">
-    <BookCard
-      v-for="book in books"
-      :key="book.id"
-      :book="book"
-      :favorite="library.favoriteIds.includes(book.id)"
-      @open="openBook"
-      @toggle-favorite="toggleFavorite"
-    />
-  </div>
+  <ul class="book-grid" role="list">
+    <li v-for="book in props.books" :key="book.id" class="book-grid-item">
+      <BookCard
+        :weekly="props.weeklyIds.includes(book.id)"
+        :book="book"
+        :favorite="library.favoriteIds.includes(book.id)"
+        @open="openBook"
+        @toggle-favorite="toggleFavorite"
+      />
+    </li>
+  </ul>
   <BookDetailsModal
     v-if="selectedBook"
     :book="selectedBook"

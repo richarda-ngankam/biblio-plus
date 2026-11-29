@@ -8,10 +8,12 @@ const library = useLibraryStore()
 const route = useRoute()
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const availability = ref('')
+const weeklyOnly = ref(false)
 const selectedCategories = ref([])
 const sort = ref('created-desc')
 const page = ref(1)
 const perPage = 9
+const weeklyBookIds = computed(() => library.weeklySelection?.books?.map((book) => book.id) ?? [])
 const mobileFiltersOpen = ref(false)
 const filterPanel = ref(null)
 const filterTrigger = ref(null)
@@ -64,7 +66,8 @@ const filteredBooks = computed(() => {
     const matchesText = !search || normalize(`${book.title} ${book.author}`).includes(search)
     const matchesState = !availability.value || normalize(book.state) === availability.value
     const matchesCategory = !selectedCategories.value.length || selectedCategories.value.includes(book.category)
-    return matchesText && matchesState && matchesCategory
+    const matchesWeekly = !weeklyOnly.value || weeklyBookIds.value.includes(book.id)
+    return matchesText && matchesState && matchesCategory && matchesWeekly
   })
   const hasBorrowCount = library.books.some((book) => book.borrow_count !== null && book.borrow_count !== undefined)
   const hasCreatedAt = library.books.some((book) => book.created_at !== null && book.created_at !== undefined)
@@ -90,17 +93,18 @@ const filteredBooks = computed(() => {
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredBooks.value.length / perPage)))
 const pageBooks = computed(() => filteredBooks.value.slice((page.value - 1) * perPage, page.value * perPage))
 const pageNumbers = computed(() => Array.from({ length: totalPages.value }, (_, index) => index + 1))
-const activeFilterCount = computed(() => (query.value.trim() ? 1 : 0) + (availability.value ? 1 : 0) + selectedCategories.value.length)
+const activeFilterCount = computed(() => (query.value.trim() ? 1 : 0) + (availability.value ? 1 : 0) + (weeklyOnly.value ? 1 : 0) + selectedCategories.value.length)
 const selectedAvailabilityLabel = computed(() => availabilityOptions.find((option) => option.value === availability.value)?.label ?? '')
 
 watch(
-  [query, availability, () => selectedCategories.value.join('|'), sort],
+  [query, availability, weeklyOnly, () => selectedCategories.value.join('|'), sort],
   () => { page.value = 1 },
 )
 
 function resetFilters() {
   query.value = ''
   availability.value = ''
+  weeklyOnly.value = false
   selectedCategories.value = []
   sort.value = 'created-desc'
   page.value = 1
@@ -198,6 +202,13 @@ function handleFilterKeydown(event) {
           </select>
         </div>
 
+        <div class="filter-group">
+          <label class="category-option" for="catalog-weekly-selection">
+            <input id="catalog-weekly-selection" v-model="weeklyOnly" type="checkbox" />
+            <span>Sélection de la semaine</span>
+          </label>
+        </div>
+
         <fieldset class="category-fieldset">
           <legend class="form-label">Catégorie</legend>
           <label v-for="(category, index) in categoryCounts" :key="category.name" class="category-option" :for="`category-${index}`">
@@ -239,6 +250,10 @@ function handleFilterKeydown(event) {
             {{ selectedAvailabilityLabel }}
             <button type="button" :aria-label="`Retirer le filtre ${selectedAvailabilityLabel}`" @click="availability = ''"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
           </span>
+          <span v-if="weeklyOnly" class="filter-chip">
+            Sélection de la semaine
+            <button type="button" aria-label="Retirer le filtre Sélection de la semaine" @click="weeklyOnly = false"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          </span>
           <span v-for="category in selectedCategories" :key="category" class="filter-chip">
             {{ category }}
             <button type="button" :aria-label="`Retirer la catégorie ${category}`" @click="removeCategory(category)"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
@@ -250,7 +265,7 @@ function handleFilterKeydown(event) {
           <p>{{ library.books.length ? 'Aucun résultat.' : 'Le catalogue ne contient encore aucun ouvrage.' }}</p>
           <button class="btn btn-outline" type="button" @click="resetFilters">Réinitialiser les filtres</button>
         </div>
-        <BookGrid v-else :books="pageBooks" />
+        <BookGrid v-else :books="pageBooks" :weekly-ids="weeklyBookIds" />
 
         <nav v-if="filteredBooks.length > perPage" class="pagination" aria-label="Pagination du catalogue">
           <button class="btn btn-outline btn-sm" type="button" :disabled="page === 1" @click="page = Math.max(1, page - 1)">Précédent</button>

@@ -17,9 +17,28 @@ const favoritesKey = 'data.favorites'
 const counterKey = 'data.ticket-counter'
 const sessionKey = 'data.session'
 const contactsKey = 'data.contact-messages'
+const weeklySelectionKey = 'weeklySelection'
+const defaultWeeklySelection = {
+  bookIds: [9, 3, 6],
+  note: 'Trois lectures pour commencer la semaine : un classique, une dystopie et un essai.',
+}
 
 function today() {
   return new Date().toISOString().slice(0, 10)
+}
+
+function localDateString(date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function currentWeekRange() {
+  const now = new Date()
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)
+  return { weekStart: localDateString(monday), weekEnd: localDateString(sunday) }
 }
 
 function addDays(date, days) {
@@ -65,6 +84,10 @@ async function ensureInitialized() {
     if (!readJSON(favoritesKey) || typeof readJSON(favoritesKey) !== 'object') writeJSON(favoritesKey, {})
     if (!Number.isInteger(readJSON(counterKey))) writeJSON(counterKey, 0)
     if (!Array.isArray(readJSON(contactsKey))) writeJSON(contactsKey, [])
+    const weeklySelection = readJSON(weeklySelectionKey)
+    if (!weeklySelection || !Array.isArray(weeklySelection.bookIds) || typeof weeklySelection.note !== 'string') {
+      writeJSON(weeklySelectionKey, { ...defaultWeeklySelection, updatedAt: new Date().toISOString() })
+    }
   })().catch((error) => {
     initialization = null
     throw error
@@ -336,6 +359,62 @@ export async function returnBook(loanId) {
 
 export async function listFavorites(userId) {
   return runWithLatency(() => clone(getFavoriteMap()[currentFavoriteKey(userId)] ?? []))
+}
+
+export async function getWeeklySelection() {
+  return runWithLatency(() => {
+    const books = readJSON(booksKey, [])
+    const saved = readJSON(weeklySelectionKey, { ...defaultWeeklySelection })
+    const originalIds = Array.isArray(saved.bookIds) ? saved.bookIds : []
+    const uniqueIds = [...new Set(originalIds)]
+    const booksById = new Map(books.map((book) => [book.id, book]))
+    let bookIds = uniqueIds.filter((id) => booksById.has(id))
+    const removedBook = bookIds.length !== uniqueIds.length
+    const shouldComplete = bookIds.length === 0 || removedBook
+
+    if (shouldComplete && bookIds.length < 3) {
+      const recommended = books
+        .filter((book) => book.state === 'disponible' && !bookIds.includes(book.id))
+        .sort((first, second) => (Number(second.borrow_count) || 0) - (Number(first.borrow_count) || 0) || Number(first.id) - Number(second.id))
+      bookIds = [...bookIds, ...recommended.slice(0, 3 - bookIds.length).map((book) => book.id)]
+    }
+
+    if (removedBook || bookIds.length !== originalIds.length) {
+      writeJSON(weeklySelectionKey, {
+        bookIds,
+        note: typeof saved.note === 'string' ? saved.note : '',
+        updatedAt: new Date().toISOString(),
+      })
+    }
+
+    return {
+      ...currentWeekRange(),
+      note: typeof saved.note === 'string' ? saved.note : '',
+      books: bookIds.map((id) => booksById.get(id)).filter(Boolean).map(clone),
+    }
+  })
+}
+
+export async function setWeeklySelection(bookIds, note) {
+  return runWithLatency(() => {
+    requireAdminAccount()
+    if (!Array.isArray(bookIds) || bookIds.length < 1) {
+      throw new Error('Choisissez au moins un livre pour la sélection de la semaine.')
+    }
+    if (bookIds.length > 4) throw new Error('La sélection de la semaine est limitée à 4 livres maximum.')
+    if (new Set(bookIds).size !== bookIds.length) throw new Error('Chaque livre ne peut être choisi qu’une seule fois.')
+    if (typeof note !== 'string') throw new Error('Le mot du bibliothécaire doit être un texte.')
+    if (note.length > 200) throw new Error('Le mot du bibliothécaire ne peut pas dépasser 200 caractères.')
+
+    const books = readJSON(booksKey, [])
+    if (bookIds.some((id) => !books.some((book) => book.id === id))) {
+      throw new Error('Un ou plusieurs livres choisis sont introuvables dans le catalogue.')
+    }
+
+    const selection = { bookIds: [...bookIds], note, updatedAt: new Date().toISOString() }
+    writeJSON(weeklySelectionKey, selection)
+    return clone(selection)
+  })
 }
 
 export async function toggleFavorite(bookId, userId) {

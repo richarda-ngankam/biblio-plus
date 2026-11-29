@@ -8,6 +8,7 @@ export const useLibraryStore = defineStore('library', () => {
   const user = ref(null)
   const profile = ref(null)
   const loans = ref([])
+  const weeklySelection = ref(null)
   const loadingBooks = ref(false)
   const initialized = ref(false)
   const error = ref('')
@@ -47,8 +48,13 @@ export const useLibraryStore = defineStore('library', () => {
     if (initialization) return initialization
     initialization = (async () => {
       try {
-        const [initialBooks, session] = await Promise.all([dataService.getBooks(), dataService.getSession()])
+        const [initialBooks, session, initialWeeklySelection] = await Promise.all([
+          dataService.getBooks(),
+          dataService.getSession(),
+          dataService.getWeeklySelection(),
+        ])
         books.value = initialBooks
+        weeklySelection.value = initialWeeklySelection
         await refreshSession(session)
         error.value = ''
       } catch (reason) {
@@ -133,6 +139,26 @@ export const useLibraryStore = defineStore('library', () => {
     }
   }
 
+  async function loadWeeklySelection() {
+    try {
+      weeklySelection.value = await dataService.getWeeklySelection()
+      return weeklySelection.value
+    } catch (reason) {
+      reportError(reason)
+      throw reason
+    }
+  }
+
+  async function saveWeeklySelection(bookIds, note) {
+    try {
+      await dataService.setWeeklySelection(bookIds, note)
+      return await loadWeeklySelection()
+    } catch (reason) {
+      reportError(reason)
+      throw reason
+    }
+  }
+
   async function loadAdminData() {
     const [allLoans, profiles, stats] = await Promise.all([
       dataService.listLoans(),
@@ -198,6 +224,7 @@ export const useLibraryStore = defineStore('library', () => {
     user,
     profile,
     loans,
+    weeklySelection,
     loadingBooks,
     initialized,
     error,
@@ -205,6 +232,7 @@ export const useLibraryStore = defineStore('library', () => {
     initialize,
     loadBooks,
     loadLoans,
+    loadWeeklySelection,
     loadAdminData,
     saveBook,
     deleteBook,
@@ -214,6 +242,7 @@ export const useLibraryStore = defineStore('library', () => {
     signOut,
     toggleFavorite,
     reserveBook,
+    saveWeeklySelection,
     resetDemoData,
   }
 })
