@@ -54,9 +54,10 @@ async function reserveBook() {
 
 <template>
   <ul class="book-grid" role="list">
-    <li v-for="book in props.books" :key="book.id" class="book-grid-item">
+    <li v-for="(book, index) in props.books" :key="book.id" class="book-grid-item">
       <BookCard
         :weekly="props.weeklyIds.includes(book.id)"
+        :eager="index < 3"
         :book="book"
         :favorite="library.favoriteIds.includes(book.id)"
         @open="openBook"

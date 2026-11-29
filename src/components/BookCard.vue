@@ -5,6 +5,7 @@ const props = defineProps({
   book: { type: Object, required: true },
   favorite: { type: Boolean, default: false },
   weekly: { type: Boolean, default: false },
+  eager: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['open', 'toggle-favorite'])
@@ -45,7 +46,8 @@ const status = computed(() => statusLabels[normalizeState(props.book.state)] || 
         class="book-cover-image"
         :src="coverSource"
         :alt="`Couverture de ${book.title}`"
-        loading="lazy"
+        :loading="eager ? 'eager' : 'lazy'"
+        decoding="async"
         width="400"
         height="600"
         @error="coverFailed = true"
