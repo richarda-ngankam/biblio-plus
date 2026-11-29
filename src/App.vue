@@ -16,7 +16,7 @@ onMounted(() => library.initialize())
     <span>{{ library.error }}</span>
     <button type="button" aria-label="Fermer le message" @click="library.error = ''">×</button>
   </div>
-  <main id="contenu" tabindex="-1">
+  <main id="contenu" class="app-main" tabindex="-1">
     <RouterView />
   </main>
   <AppFooter />

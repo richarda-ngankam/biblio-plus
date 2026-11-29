@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps({
   book: { type: Object, required: true },
@@ -7,28 +7,56 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['open', 'toggle-favorite'])
-const coverColors = ['#e8f3ed', '#fde9de', '#d9e8f5', '#e5e0f7', '#fef3c7', '#f3e8d9']
-const coverColor = coverColors[Math.abs(Number(props.book.id) || 0) % coverColors.length]
+const coverFailed = ref(false)
+const coverTones = ['sage', 'clay', 'ink', 'oat']
+const coverTone = computed(() => coverTones[Math.abs(Number(props.book.id) || 0) % coverTones.length])
+const coverSource = computed(() => {
+  const cover = props.book.cover
+  if (!cover) return ''
+  return cover.startsWith('/') || /^https?:\/\//i.test(cover) ? cover : `/covers/${cover}`
+})
+
+watch(coverSource, () => { coverFailed.value = false })
+
+function normalizeState(value) {
+  return String(value ?? '')
+    .trim()
+    .toLocaleLowerCase('fr')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+}
 
 const statusLabels = {
   disponible: { className: 'status-disponible', icon: 'fa-circle-check', label: 'Disponible' },
-  emprunte: { className: 'status-emprunte', icon: 'fa-hourglass-half', label: 'Emprunté' },
   reserve: { className: 'status-reserve', icon: 'fa-bookmark', label: 'Réservé' },
+  emprunte: { className: 'status-emprunte', icon: 'fa-book-open', label: 'Emprunté' },
   indisponible: { className: 'status-indisponible', icon: 'fa-circle-xmark', label: 'Indisponible' },
 }
-const status = computed(() => statusLabels[props.book.state] || statusLabels.indisponible)
+const status = computed(() => statusLabels[normalizeState(props.book.state)] || statusLabels.indisponible)
 </script>
 
 <template>
   <article class="book-card">
-    <button class="book-cover" type="button" :style="{ backgroundColor: coverColor }" @click="emit('open', book)">
-      <span class="book-cover-cat">{{ book.category || 'Livre' }}<template v-if="book.year"> · {{ book.year }}</template></span>
-      <span class="book-cover-title">{{ book.title }}</span>
-      <span class="book-cover-author">{{ book.author }}</span>
-    </button>
+    <div class="book-cover-frame">
+      <img
+        v-if="coverSource && !coverFailed"
+        class="book-cover-image"
+        :src="coverSource"
+        :alt="`Couverture de ${book.title}`"
+        loading="lazy"
+        width="400"
+        height="600"
+        @error="coverFailed = true"
+      />
+      <div v-else class="book-cover-fallback" :class="`cover-tone-${coverTone}`" aria-hidden="true">
+        <span class="book-cover-title">{{ book.title }}</span>
+        <span class="book-cover-author">{{ book.author }}</span>
+      </div>
+    </div>
     <div class="book-body">
       <button class="book-title-btn" type="button" @click="emit('open', book)">{{ book.title }}</button>
-      <div class="book-meta">{{ book.author }}<template v-if="book.year"> · {{ book.year }}</template></div>
+      <p class="book-meta">{{ book.author }}</p>
+      <span class="book-category">{{ book.category || 'Livre' }}</span>
       <div class="book-footer">
         <span class="status-pill" :class="status.className">
           <i :class="['fa-solid', status.icon]" aria-hidden="true"></i>
