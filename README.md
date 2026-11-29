@@ -1,57 +1,45 @@
 # Biblio+
 
-Application Vue 3 de bibliothèque municipale, basée sur la maquette HTML fournie. Le catalogue, les favoris, l’authentification et les réservations utilisent Supabase.
+Application de bibliothèque municipale développée avec Vue 3. Le projet est **100 % frontend** : le catalogue, les comptes de démonstration, les favoris, les réservations, les prêts, l’administration et les messages du formulaire de contact sont simulés dans le navigateur. Aucun backend ni service Supabase n’est nécessaire.
 
 ## Démarrage
 
+Prérequis : Node.js 22.18+ (ou 24.12+) et npm.
+
 ```sh
 npm install
-Copy-Item .env.example .env.local
-```
-
-Dans `.env.local`, remplacez les valeurs par l’URL du projet Supabase et sa clé publique `anon`/publishable. Cette clé peut être utilisée côté navigateur avec la RLS activée; ne mettez jamais une clé `service_role` dans les variables `VITE_*`.
-
-Dans le tableau de bord Supabase, ouvrez **SQL Editor**, exécutez le contenu de [`bd.sql`](./bd.sql), puis lancez le projet :
-
-```sh
 npm run dev
 ```
 
-Le SQL crée le schéma, les politiques RLS, le profil automatique à l’inscription et la fonction RPC `reserve_book`. Il ajoute aussi un petit catalogue de démonstration; les comptes lecteurs sont créés via le formulaire d’inscription de l’application.
+Le catalogue initial est chargé depuis [`public/data/books.json`](./public/data/books.json), puis copié dans le stockage du navigateur. Les changements réalisés par l’interface d’administration sont enregistrés dans `localStorage` via la couche `src/services/storage.js` et restent propres à ce navigateur.
 
-### Activer le tableau de bord administrateur
+## Comptes de démonstration
 
-Dans **SQL Editor**, exécutez également [`admin-dashboard.sql`](./admin-dashboard.sql). Cette migration active la génération automatique des identifiants des nouveaux livres et ajoute la fonction sécurisée de gestion des prêts.
+| Rôle | Adresse | Mot de passe |
+| --- | --- | --- |
+| Lecteur | `lecteur@biblio.test` | `demo1234` |
+| Administrateur | `admin@biblio.test` | `demo1234` |
 
-Pour promouvoir un compte existant, connectez-vous d’abord sur `/connexion`, puis exécutez dans Supabase :
+L’inscription crée également un compte lecteur local. Le mot de passe est transformé avec SHA-256 avant son stockage. **Cette authentification est une simulation de démonstration, pas une mesure de sécurité réelle** : les données résident dans le navigateur et peuvent être lues ou modifiées par son propriétaire. N’utilisez pas de véritables mots de passe ni de données personnelles sensibles.
 
-```sql
-update public.profiles
-set role = 'admin'
-where id = (select id from auth.users where email = 'adresse@exemple.fr');
-```
+## Fonctionnalités simulées
 
-Déconnectez-vous puis reconnectez-vous. Ouvrez ensuite `/admin` : les administrateurs sont redirigés vers le tableau de bord, les lecteurs vers leur compte et les utilisateurs non connectés vers la connexion. Le tableau de bord permet de créer, modifier et supprimer des livres, de gérer les réservations et les retours, et de consulter les comptes lecteurs. Les opérations sensibles restent protégées par les rôles et les politiques Supabase; ne donnez jamais le rôle admin à un compte public.
+- Recherche, filtres, tris et pagination du catalogue ; fiche livre, favoris et réservation.
+- Réservations avec ticket local, annulation, validation du retrait, prêts de 21 jours, retours et historique lecteur.
+- Espace d’administration pour les livres, les prêts, les statistiques et la réinitialisation des données de démonstration.
+- Formulaire de contact validé dont les messages restent dans le navigateur ; **aucun courriel n’est envoyé**.
+- Événements d’exemple conservés dans le code source.
 
-Si le schéma est déjà installé et que l’inscription renvoie « Database error saving new user », exécutez uniquement [`fix-signup-trigger.sql`](./fix-signup-trigger.sql) dans le SQL Editor Supabase pour mettre à jour le trigger qui crée le profil.
+Le service de données applique une latence simulée de 150 ms. Les interactions et les données ne sont **ni partagées entre appareils, ni synchronisées entre navigateurs, ni transmises à une bibliothèque**. La suppression des données du site dans le navigateur efface ces modifications. Une version multi-utilisateur et un véritable envoi des messages nécessiteraient une future API sécurisée.
 
-## Formulaire de contact
-
-L’envoi du formulaire utilise une fonction Supabase Edge et l’API Resend. Après avoir lié le projet Supabase avec la CLI, configurez les secrets et déployez la fonction :
+## Tests et qualité
 
 ```sh
-npx supabase login
-npx supabase link --project-ref VOTRE_PROJECT_REF
-npx supabase secrets set RESEND_API_KEY=re_... CONTACT_EMAIL=adresse-de-la-bibliotheque@exemple.fr CONTACT_FROM="Biblio+ <contact@votre-domaine.fr>"
-npx supabase functions deploy contact
+npm run lint
+npm run test:unit -- --run
+npm run build
 ```
 
-Créez une clé API Resend et vérifiez le domaine utilisé dans `CONTACT_FROM` dans Resend. `CONTACT_EMAIL` est l’adresse qui reçoit les messages. Ces valeurs restent côté serveur : ne les ajoutez jamais à `.env.local` avec un préfixe `VITE_`.
+## Piste d’évolution
 
-## Scripts
-
-- `npm run build` : build de production
-- `npm run lint` : ESLint
-- `npm run test:unit` : tests unitaires
-
-Les événements sont encore des exemples locaux : le schéma SQL fourni ne contient pas de table d’événements. Les couvertures de livres sont représentées par des vignettes typographiques, comme dans la maquette.
+Les anciens scripts et fichiers d’infrastructure Supabase sont archivés dans [`docs/v2-supabase/`](./docs/v2-supabase/). Ils ne sont pas utilisés par l’application actuelle.

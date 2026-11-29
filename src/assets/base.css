@@ -347,6 +347,7 @@ main {
   flex-direction: column;
   justify-content: space-between;
   padding: clamp(16px, 5%, 24px);
+  text-align: center;
   color: var(--cover-fg-light);
 }
 
@@ -373,6 +374,7 @@ main {
 .book-cover-title {
   display: -webkit-box;
   overflow: hidden;
+  margin-block: auto;
   font-family: var(--font-serif);
   font-size: clamp(1rem, 1.6vw, 1.3rem);
   font-weight: 500;
@@ -383,8 +385,11 @@ main {
 
 .book-cover-author {
   display: block;
+  width: 100%;
   overflow: hidden;
-  font-size: 0.85rem;
+  padding-top: var(--space-2);
+  border-top: 1px solid currentColor;
+  font-size: 0.78rem;
   text-overflow: ellipsis;
 }
 
@@ -530,7 +535,7 @@ main {
 }
 
 .hero-content {
-  max-width: 660px;
+  max-width: 560px;
   padding-block: var(--space-4);
 }
 

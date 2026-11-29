@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { isSupabaseConfigured, supabase } from '@/utils/supabase'
+import * as dataService from '@/services/dataService'
 
 export const useLibraryStore = defineStore('library', () => {
   const books = ref([])
@@ -15,39 +15,26 @@ export const useLibraryStore = defineStore('library', () => {
   let initialization
 
   function reportError(reason) {
-    if (reason && typeof reason === 'object' && 'message' in reason && typeof reason.message === 'string') {
-      error.value = reason.message
-      return
-    }
-    error.value = String(reason)
+    error.value = reason instanceof Error ? reason.message : String(reason)
   }
 
-  function requireSupabase() {
-    if (!supabase) {
-      throw new Error('Supabase n’est pas configuré. Renseignez les variables VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY.')
-    }
-    return supabase
-  }
-
-  function requireAdmin() {
-    if (!isAdmin.value) {
-      throw new Error('Accès réservé aux administrateurs.')
-    }
-    return requireSupabase()
+  async function refreshSession(session) {
+    user.value = session?.user ?? null
+    profile.value = session?.profile ?? null
+    const [favorites, userLoans] = await Promise.all([
+      dataService.listFavorites(user.value?.id ?? null),
+      user.value ? dataService.listLoans(user.value.id) : Promise.resolve([]),
+    ])
+    favoriteIds.value = favorites
+    loans.value = userLoans
   }
 
   async function loadBooks() {
     loadingBooks.value = true
     error.value = ''
     try {
-      const client = requireSupabase()
-      const { data, error: queryError } = await client
-        .from('books')
-        .select('*')
-        .order('title')
-
-      if (queryError) throw queryError
-      books.value = data ?? []
+      books.value = await dataService.getBooks()
+      return books.value
     } catch (reason) {
       reportError(reason)
       throw reason
@@ -56,44 +43,14 @@ export const useLibraryStore = defineStore('library', () => {
     }
   }
 
-  async function refreshSession(session) {
-    user.value = session?.user ?? null
-    profile.value = null
-    favoriteIds.value = []
-    loans.value = []
-    if (!user.value || !supabase) return
-
-    const [profileResult, favoritesResult] = await Promise.all([
-      supabase.from('profiles').select('full_name, role').eq('id', user.value.id).maybeSingle(),
-      supabase.from('favorites').select('book_id').eq('user_id', user.value.id),
-    ])
-
-    if (profileResult.error) throw profileResult.error
-    if (favoritesResult.error) throw favoritesResult.error
-    profile.value = profileResult.data
-    favoriteIds.value = (favoritesResult.data ?? []).map(({ book_id }) => book_id)
-  }
-
   function initialize() {
     if (initialization) return initialization
     initialization = (async () => {
-      if (!isSupabaseConfigured) {
-        reportError(new Error('Supabase n’est pas configuré. Copiez .env.example vers .env.local et renseignez vos clés Supabase.'))
-        initialized.value = true
-        return
-      }
-
       try {
-        const client = requireSupabase()
-        const { data, error: sessionError } = await client.auth.getSession()
-        if (sessionError) throw sessionError
-        await Promise.all([loadBooks(), refreshSession(data.session)])
-
-        client.auth.onAuthStateChange((_event, session) => {
-          Promise.resolve()
-            .then(() => refreshSession(session))
-            .catch(reportError)
-        })
+        const [initialBooks, session] = await Promise.all([dataService.getBooks(), dataService.getSession()])
+        books.value = initialBooks
+        await refreshSession(session)
+        error.value = ''
       } catch (reason) {
         reportError(reason)
       } finally {
@@ -104,139 +61,135 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   async function signIn(email, password) {
-    const client = requireSupabase()
-    const { data, error: authError } = await client.auth.signInWithPassword({ email, password })
-    if (authError) {
-      reportError(authError)
-      throw authError
+    try {
+      const result = await dataService.signIn(email, password)
+      await refreshSession(result)
+      error.value = ''
+      return result
+    } catch (reason) {
+      reportError(reason)
+      throw reason
     }
-    await refreshSession(data.session)
-    error.value = ''
-    return data
   }
 
   async function signUp(fullName, email, password) {
-    const client = requireSupabase()
-    const { data, error: authError } = await client.auth.signUp({
-      email,
-      password,
-      options: { data: { full_name: fullName } },
-    })
-    if (authError) {
-      reportError(authError)
-      throw authError
+    try {
+      const result = await dataService.signUp(fullName, email, password)
+      await refreshSession(result)
+      error.value = ''
+      return result
+    } catch (reason) {
+      reportError(reason)
+      throw reason
     }
-    if (data.session) await refreshSession(data.session)
-    error.value = ''
-    return data
   }
 
   async function signOut() {
-    const client = requireSupabase()
-    const { error: authError } = await client.auth.signOut()
-    if (authError) {
-      reportError(authError)
-      throw authError
+    try {
+      await dataService.signOut()
+      await refreshSession(null)
+      error.value = ''
+    } catch (reason) {
+      reportError(reason)
+      throw reason
     }
-    await refreshSession(null)
-    error.value = ''
   }
 
   async function toggleFavorite(bookId) {
-    const client = requireSupabase()
-    if (!user.value) throw new Error('Connectez-vous pour gérer vos favoris.')
-
-    const isFavorite = favoriteIds.value.includes(bookId)
-    const result = isFavorite
-      ? await client.from('favorites').delete().eq('user_id', user.value.id).eq('book_id', bookId)
-      : await client.from('favorites').insert({ user_id: user.value.id, book_id: bookId })
-
-    if (result.error) {
-      reportError(result.error)
-      throw result.error
+    try {
+      favoriteIds.value = await dataService.toggleFavorite(bookId, user.value?.id ?? null)
+      error.value = ''
+      return favoriteIds.value
+    } catch (reason) {
+      reportError(reason)
+      throw reason
     }
-    favoriteIds.value = isFavorite
-      ? favoriteIds.value.filter((id) => id !== bookId)
-      : [...favoriteIds.value, bookId]
-    error.value = ''
   }
 
   async function reserveBook(bookId) {
-    const client = requireSupabase()
-    if (!user.value) throw new Error('Connectez-vous pour réserver un livre.')
-
-    const { data, error: reservationError } = await client.rpc('reserve_book', { p_book: bookId })
-    if (reservationError) {
-      reportError(reservationError)
-      throw reservationError
+    try {
+      const ticket = await dataService.reserveBook(bookId, user.value?.id)
+      await Promise.all([loadBooks(), loadLoans()])
+      error.value = ''
+      return ticket
+    } catch (reason) {
+      reportError(reason)
+      throw reason
     }
-    await loadBooks()
-    return data
   }
 
   async function loadLoans() {
     if (!user.value) {
       loans.value = []
-      return
+      return loans.value
     }
-
-    const client = requireSupabase()
-    const { data, error: loansError } = await client
-      .from('loans')
-      .select('id, ticket_number, status, reserved_at, pickup_deadline, borrowed_at, due_at, returned_at, books(title, author)')
-      .eq('user_id', user.value.id)
-      .order('reserved_at', { ascending: false })
-
-    if (loansError) {
-      reportError(loansError)
-      throw loansError
+    try {
+      loans.value = await dataService.listLoans(user.value.id)
+      error.value = ''
+      return loans.value
+    } catch (reason) {
+      reportError(reason)
+      throw reason
     }
-    loans.value = data ?? []
-    error.value = ''
   }
 
   async function loadAdminData() {
-    const client = requireAdmin()
-    const [loansResult, profilesResult] = await Promise.all([
-      client
-        .from('loans')
-        .select('id, ticket_number, status, reserved_at, pickup_deadline, borrowed_at, due_at, returned_at, books(title, author), profiles(full_name)')
-        .order('reserved_at', { ascending: false }),
-      client.from('profiles').select('id, full_name, role').order('full_name'),
+    const [allLoans, profiles, stats] = await Promise.all([
+      dataService.listLoans(),
+      dataService.listProfiles(),
+      dataService.getStats(),
     ])
-
-    if (loansResult.error) throw loansResult.error
-    if (profilesResult.error) throw profilesResult.error
-    return { loans: loansResult.data ?? [], profiles: profilesResult.data ?? [] }
+    return { loans: allLoans, profiles, stats }
   }
 
   async function saveBook(bookId, book) {
-    const client = requireAdmin()
-    const result = bookId === null
-      ? await client.from('books').insert(book)
-      : await client.from('books').update(book).eq('id', bookId)
-
-    if (result.error) throw result.error
-    await loadBooks()
+    try {
+      const saved = bookId === null
+        ? await dataService.createBook(book)
+        : await dataService.updateBook(bookId, book)
+      await loadBooks()
+      return saved
+    } catch (reason) {
+      reportError(reason)
+      throw reason
+    }
   }
 
   async function deleteBook(bookId) {
-    const client = requireAdmin()
-    const { error: deleteError } = await client.from('books').delete().eq('id', bookId)
-    if (deleteError) throw deleteError
-    await loadBooks()
+    try {
+      await dataService.deleteBook(bookId)
+      await loadBooks()
+    } catch (reason) {
+      reportError(reason)
+      throw reason
+    }
   }
 
   async function updateAdminLoan(loanId, status, dueAt) {
-    const client = requireAdmin()
-    const { error: updateError } = await client.rpc('admin_update_loan', {
-      p_loan_id: loanId,
-      p_status: status,
-      p_due_at: dueAt || null,
-    })
+    try {
+      if (status === 'emprunte') await dataService.confirmPickup(loanId, dueAt)
+      else if (status === 'rendu') await dataService.returnBook(loanId)
+      else if (status === 'annule') await dataService.cancelReservation(loanId, user.value?.id)
+      else throw new Error('Statut de réservation inconnu.')
+      await Promise.all([loadBooks(), loadLoans()])
+      error.value = ''
+    } catch (reason) {
+      reportError(reason)
+      throw reason
+    }
+  }
 
-    if (updateError) throw updateError
-    await loadBooks()
+  async function resetDemoData() {
+    await dataService.resetDemoData()
+    initialization = null
+    initialized.value = false
+    books.value = []
+    favoriteIds.value = []
+    loans.value = []
+    user.value = null
+    profile.value = null
+    await initialize()
+    error.value = ''
   }
 
   return {
@@ -261,5 +214,6 @@ export const useLibraryStore = defineStore('library', () => {
     signOut,
     toggleFavorite,
     reserveBook,
+    resetDemoData,
   }
 })

@@ -2,16 +2,17 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLibraryStore } from '@/stores/library'
+import { getPreference, setPreference } from '@/services/dataService'
 
 const route = useRoute()
 const library = useLibraryStore()
 const menuOpen = ref(false)
 const darkTheme = ref(false)
 
-onMounted(() => {
+onMounted(async () => {
   let savedTheme = 'light'
   try {
-    savedTheme = localStorage.getItem('biblio-theme') === 'dark' ? 'dark' : 'light'
+    savedTheme = await getPreference('theme', 'light') === 'dark' ? 'dark' : 'light'
   } catch {
     // Le thème clair reste le choix sûr si le stockage local est indisponible.
   }
@@ -19,12 +20,12 @@ onMounted(() => {
   document.documentElement.dataset.theme = savedTheme
 })
 
-function toggleTheme() {
+async function toggleTheme() {
   darkTheme.value = !darkTheme.value
   const theme = darkTheme.value ? 'dark' : 'light'
   document.documentElement.dataset.theme = theme
   try {
-    localStorage.setItem('biblio-theme', theme)
+    await setPreference('theme', theme)
   } catch {
     // Le changement de thème reste actif jusqu’au rechargement de la page.
   }
@@ -83,93 +84,14 @@ function toggleTheme() {
 </template>
 
 <style scoped>
-.site-header {
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  border-bottom: 1px solid var(--border-color);
-  background: var(--bg-surface);
-}
-
-.nav-bar {
-  position: relative;
-  display: flex;
-  min-height: 68px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.brand {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 10px;
-  color: var(--green-deep);
-  font-family: var(--font-serif);
-  font-size: 1.45rem;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.brand-icon {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border: 1px solid var(--green-deep);
-  border-radius: 9px;
-  background: var(--green-pale);
-  color: var(--green-deep);
-  font-family: var(--font-base);
-  font-size: 1rem;
-  font-weight: 500;
-}
-
-.nav-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.nav-link {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-radius: var(--radius);
-  color: var(--text-main);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.nav-link:hover,
-.nav-link.active {
-  background: var(--green-pale);
-  color: var(--green-deep);
-}
-
-.nav-link.active {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 5px;
-}
-
-.badge-count {
-  min-width: 24px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--peach);
-  color: var(--secondary-contrast);
-  font-size: 0.78rem;
-  font-weight: 500;
-  text-align: center;
-}
-
-@media (min-width: 960px) {
-  .nav-menu {
-    gap: 2px;
-  }
-}
+.site-header { position: sticky; top: 0; z-index: 100; border-bottom: 1px solid var(--border-color); background: var(--bg-surface); }
+.nav-bar { position: relative; display: flex; min-height: 68px; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: inline-flex; min-height: 44px; align-items: center; gap: 10px; color: var(--green-deep); font-family: var(--font-serif); font-size: 1.45rem; font-weight: 500; text-decoration: none; }
+.brand-icon { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid var(--green-deep); border-radius: 9px; background: var(--green-pale); color: var(--green-deep); font-family: var(--font-base); font-size: 1rem; font-weight: 500; }
+.nav-actions { display: flex; align-items: center; gap: 4px; }
+.nav-link { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; padding: 8px 12px; border-radius: var(--radius); color: var(--text-main); font-weight: 500; text-decoration: none; }
+.nav-link:hover, .nav-link.active { background: var(--green-pale); color: var(--green-deep); }
+.nav-link.active { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.badge-count { min-width: 24px; padding: 2px 8px; border-radius: 999px; background: var(--peach); color: var(--secondary-contrast); font-size: .78rem; font-weight: 500; text-align: center; }
+@media (min-width: 960px) { .nav-menu { gap: 2px; } }
 </style>

@@ -8,6 +8,7 @@ const router = useRouter()
 const activeTab = ref('overview')
 const loans = ref([])
 const readers = ref([])
+const stats = ref({ books: 0, availableBooks: 0, activeLoans: 0, overdueLoans: 0, todayReservations: 0, readers: 0 })
 const searchBooks = ref('')
 const searchLoans = ref('')
 const loading = ref(false)
@@ -48,10 +49,6 @@ const filteredLoans = computed(() => {
   )
 })
 
-const availableBooks = computed(() => library.books.filter((book) => book.state === 'disponible').length)
-const pendingLoans = computed(() => loans.value.filter((loan) => loan.status === 'reserve').length)
-const activeLoans = computed(() => loans.value.filter((loan) => loan.status === 'emprunte').length)
-
 watch(
   () => library.isAdmin,
   (authorized) => {
@@ -79,10 +76,27 @@ async function refreshDashboard() {
     const [, data] = await Promise.all([library.loadBooks(), library.loadAdminData()])
     loans.value = data.loans
     readers.value = data.profiles
+    stats.value = data.stats
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : 'Impossible de charger le tableau de bord.'
   } finally {
     loading.value = false
+  }
+}
+
+async function resetDemoData() {
+  if (!window.confirm('Réinitialiser les livres, comptes, favoris et emprunts de démonstration sur ce navigateur ?')) return
+  saving.value = true
+  error.value = ''
+  success.value = ''
+  try {
+    await library.resetDemoData()
+    await refreshDashboard()
+    success.value = 'Données de démonstration réinitialisées.'
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : 'Impossible de réinitialiser les données de démonstration.'
+  } finally {
+    saving.value = false
   }
 }
 
@@ -132,6 +146,7 @@ async function saveBook() {
       state: bookForm.value.state,
     }
     await library.saveBook(editingBookId.value, book)
+    await refreshDashboard()
     success.value = editingBookId.value === null ? 'Livre ajouté au catalogue.' : 'Livre modifié.'
     cancelBookEdit()
   } catch (reason) {
@@ -148,6 +163,7 @@ async function removeBook(book) {
   success.value = ''
   try {
     await library.deleteBook(book.id)
+    await refreshDashboard()
     success.value = 'Livre supprimé du catalogue.'
   } catch (reason) {
     error.value = reason instanceof Error
@@ -173,6 +189,7 @@ async function changeLoanStatus(loan, status) {
     success.value = `Réservation ${loan.ticket_number} mise à jour.`
     await library.loadAdminData().then((data) => {
       loans.value = data.loans
+      stats.value = data.stats
     })
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : 'Impossible de modifier cette réservation.'
@@ -201,12 +218,16 @@ function formatDate(value) {
         <p class="admin-eyebrow">Biblio+ · Gestion</p>
         <h1>Tableau de bord</h1>
       </div>
-      <button class="btn btn-outline" type="button" :disabled="loading" @click="refreshDashboard">
-        <i class="fa-solid fa-rotate" aria-hidden="true"></i>
-        Actualiser
-      </button>
+      <div class="admin-heading-actions">
+        <button class="btn btn-ghost" type="button" :disabled="saving" @click="resetDemoData">Réinitialiser les données de démo</button>
+        <button class="btn btn-outline" type="button" :disabled="loading" @click="refreshDashboard">
+          <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+          Actualiser
+        </button>
+      </div>
     </header>
 
+    <p class="book-meta data-note">Données de démonstration enregistrées dans ce navigateur.</p>
     <p v-if="error" class="form-error admin-notice" role="alert">{{ error }}</p>
     <p v-if="success" class="modal-message admin-notice" role="status">{{ success }}</p>
     <p v-if="loading" class="card admin-loading" role="status">Chargement des données…</p>
@@ -235,23 +256,27 @@ function formatDate(value) {
       <div class="admin-stat-grid">
         <article class="card admin-stat">
           <span class="admin-stat-icon"><i class="fa-solid fa-book" aria-hidden="true"></i></span>
-          <div><p>Livres au catalogue</p><strong>{{ library.books.length }}</strong></div>
-        </article>
-        <article class="card admin-stat">
-          <span class="admin-stat-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span>
-          <div><p>Disponibles</p><strong>{{ availableBooks }}</strong></div>
-        </article>
-        <article class="card admin-stat">
-          <span class="admin-stat-icon"><i class="fa-solid fa-clock" aria-hidden="true"></i></span>
-          <div><p>À traiter</p><strong>{{ pendingLoans }}</strong></div>
+          <div><p>Livres au catalogue</p><strong>{{ stats.books }}</strong></div>
         </article>
         <article class="card admin-stat">
           <span class="admin-stat-icon"><i class="fa-solid fa-book-open-reader" aria-hidden="true"></i></span>
-          <div><p>Emprunts actifs</p><strong>{{ activeLoans }}</strong></div>
+          <div><p>Emprunts en cours</p><strong>{{ stats.activeLoans }}</strong></div>
+        </article>
+        <article class="card admin-stat">
+          <span class="admin-stat-icon"><i class="fa-solid fa-clock" aria-hidden="true"></i></span>
+          <div><p>Retards</p><strong>{{ stats.overdueLoans }}</strong></div>
+        </article>
+        <article class="card admin-stat">
+          <span class="admin-stat-icon"><i class="fa-solid fa-bookmark" aria-hidden="true"></i></span>
+          <div><p>Réservations du jour</p><strong>{{ stats.todayReservations }}</strong></div>
+        </article>
+        <article class="card admin-stat">
+          <span class="admin-stat-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span>
+          <div><p>Disponibles</p><strong>{{ stats.availableBooks }}</strong></div>
         </article>
         <article class="card admin-stat">
           <span class="admin-stat-icon"><i class="fa-solid fa-users" aria-hidden="true"></i></span>
-          <div><p>Lecteurs inscrits</p><strong>{{ readers.length }}</strong></div>
+          <div><p>Comptes de démonstration</p><strong>{{ stats.readers }}</strong></div>
         </article>
       </div>
 
@@ -390,7 +415,7 @@ function formatDate(value) {
               <td><span class="status-pill" :class="`status-${loan.status}`">{{ statusLabel(loan.status) }}</span></td>
               <td class="admin-row-actions">
                 <template v-if="loan.status === 'reserve'">
-                  <button class="btn btn-outline btn-sm" type="button" @click="changeLoanStatus(loan, 'emprunte')">Confirmer le prêt</button>
+                  <button class="btn btn-outline btn-sm" type="button" @click="changeLoanStatus(loan, 'emprunte')">Valider le retrait</button>
                   <button class="btn btn-ghost btn-sm admin-delete" type="button" @click="changeLoanStatus(loan, 'annule')">Annuler</button>
                 </template>
                 <button v-else-if="loan.status === 'emprunte'" class="btn btn-outline btn-sm" type="button" @click="changeLoanStatus(loan, 'rendu')">Enregistrer le retour</button>
@@ -425,8 +450,10 @@ function formatDate(value) {
 <style scoped>
 .admin-page { max-width: 1240px; }
 .admin-heading, .admin-section-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.admin-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .admin-heading { margin-bottom: 20px; }
 .admin-heading h1, .admin-section-header h2 { margin-bottom: 4px; }
+.data-note { margin: -12px 0 16px; font-size: .88rem; }
 .admin-eyebrow { margin-bottom: 4px; color: var(--green-deep); font-size: .82rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .admin-notice { margin-bottom: 16px; }
 .admin-loading { margin-bottom: 16px; }
