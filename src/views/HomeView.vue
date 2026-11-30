@@ -85,7 +85,9 @@ function searchCatalog() {
     </div>
     <p v-if="library.loadingBooks" class="book-meta" role="status">Chargement du catalogue…</p>
     <div v-else-if="featuredBooks.length">
-      <BookGrid :books="featuredBooks" />
+      <div class="featured-scroll">
+        <BookGrid :books="featuredBooks" />
+      </div>
       <div class="featured-cta">
         <RouterLink class="btn btn-primary" to="/catalogue">Voir le catalogue</RouterLink>
       </div>
@@ -157,14 +159,23 @@ function searchCatalog() {
   min-width: 0;
 }
 
-.weekly-scroll :deep(.book-grid) {
+.weekly-scroll :deep(.book-grid),
+.featured-scroll :deep(.book-grid) {
+  grid-auto-flow: column;
+  grid-auto-columns: var(--book-card-width);
+  grid-template-columns: none;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x proximity;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.weekly-scroll :deep(.book-grid-item) {
+.weekly-scroll :deep(.book-grid-item),
+.featured-scroll :deep(.book-grid-item) {
   min-width: 0;
+  scroll-snap-align: start;
 }
 
 .events-preview {
@@ -172,9 +183,9 @@ function searchCatalog() {
 }
 
 @media (max-width: 639px) {
-  .weekly-scroll :deep(.book-grid) {
+  .weekly-scroll :deep(.book-grid),
+  .featured-scroll :deep(.book-grid) {
     display: flex;
-    overflow-x: auto;
     gap: var(--space-4);
     padding: 2px 2px var(--space-2);
     scroll-padding-inline: 2px;
@@ -182,8 +193,9 @@ function searchCatalog() {
     overscroll-behavior-inline: contain;
   }
 
-  .weekly-scroll :deep(.book-grid-item) {
-    flex: 0 0 min(78vw, 270px);
+  .weekly-scroll :deep(.book-grid-item),
+  .featured-scroll :deep(.book-grid-item) {
+    flex: 0 0 var(--book-card-width);
     scroll-snap-align: start;
   }
 }
