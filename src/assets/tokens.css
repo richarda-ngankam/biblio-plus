@@ -38,8 +38,8 @@
   --radius: 12px;
   --shadow-sm: none;
   --shadow-md: none;
-  --font-base: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-serif: 'Lora', Georgia, serif;
+  --font-base: 'Inter Local', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Lora Local', Georgia, serif;
   --fs-300: 1.125rem;
   --fs-400: 1rem;
   --space-1: 0.25rem;

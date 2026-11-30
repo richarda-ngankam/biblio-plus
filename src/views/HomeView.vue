@@ -32,6 +32,18 @@ function searchCatalog() {
 
 <template>
   <section class="hero-banner" aria-labelledby="hero-title">
+    <img
+      class="hero-image"
+      :src="'/hero-bibliotheque.webp'"
+      :srcset="'/hero-bibliotheque-800.webp 800w, /hero-bibliotheque.webp 2172w'"
+      sizes="100vw"
+      alt=""
+      aria-hidden="true"
+      fetchpriority="high"
+      decoding="async"
+      width="2172"
+      height="724"
+    />
     <div class="container hero-content">
       <h1 id="hero-title">Votre bibliothèque municipale, ouverte sur le monde</h1>
       <p>Explorez nos collections numériques et papier, réservez vos ouvrages en un clic et participez à la vie culturelle locale.</p>
